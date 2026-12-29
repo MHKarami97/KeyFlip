@@ -11,6 +11,7 @@ public sealed class UserDictionary
     private readonly object _writeLock = new();
     private readonly string _path;
     private readonly HashSet<string> _never;
+    private readonly List<string> _neverOrder = new();
     private readonly HashSet<string> _always;
     private readonly Dictionary<string, int> _accepted;
     private int _saveScheduled;
@@ -31,7 +32,15 @@ public sealed class UserDictionary
         }
 
         var data = Read();
-        _never = new HashSet<string>(data.NeverConvert.Select(Normalize).Where(w => w.Length > 0));
+        _never = new HashSet<string>();
+        foreach (var word in data.NeverConvert.Select(Normalize))
+        {
+            if (word.Length > 0 && _never.Add(word))
+            {
+                _neverOrder.Add(word);
+            }
+        }
+
         _always = new HashSet<string>(data.AlwaysConvert.Select(Normalize).Where(w => w.Length > 0));
         _accepted = new Dictionary<string, int>();
         foreach (var (word, count) in data.Accepted)
@@ -62,11 +71,12 @@ public sealed class UserDictionary
         }
     }
 
+    /// <summary>Never-convert words, most recently added first.</summary>
     public IReadOnlyList<string> GetNeverConvert()
     {
         lock (_gate)
         {
-            return _never.OrderBy(word => word, StringComparer.Ordinal).ToList();
+            return _neverOrder.ToList();
         }
     }
 
@@ -83,6 +93,8 @@ public sealed class UserDictionary
             _never.Add(word);
             _always.Remove(word);
             _accepted.Remove(word);
+            _neverOrder.Remove(word);
+            _neverOrder.Insert(0, word);
         }
 
         ScheduleSave();
@@ -94,6 +106,7 @@ public sealed class UserDictionary
         lock (_gate)
         {
             _never.Remove(word);
+            _neverOrder.Remove(word);
         }
 
         ScheduleSave();
@@ -164,7 +177,7 @@ public sealed class UserDictionary
             {
                 snapshot = new UserData
                 {
-                    NeverConvert = _never.ToList(),
+                    NeverConvert = _neverOrder.ToList(),
                     AlwaysConvert = _always.ToList(),
                     Accepted = new Dictionary<string, int>(_accepted)
                 };

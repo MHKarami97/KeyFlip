@@ -20,6 +20,12 @@ public sealed class AppSettings
     /// <summary>Pressing Backspace right after an automatic conversion restores the original text.</summary>
     public bool UndoOnBackspace { get; set; } = true;
 
+    /// <summary>Records the undone word as never-convert when it is reverted with Backspace.</summary>
+    public bool AddNeverConvertOnBackspace { get; set; } = true;
+
+    /// <summary>Number of Backspace presses needed to record the word as never-convert.</summary>
+    public int NeverConvertBackspaceCount { get; set; } = 2;
+
     /// <summary>Uses the language of recently typed words as a prior for borderline decisions.</summary>
     public bool UseContext { get; set; } = true;
 

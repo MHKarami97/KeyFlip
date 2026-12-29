@@ -27,6 +27,9 @@ public sealed class ConversionEngine : IDisposable
     private LastConversion? _lastConversion;
     private (IntPtr Window, IntPtr FocusWindow) _lastFocus;
     private bool _skipWord;
+    private string[]? _learnWords;
+    private int _learnCount;
+    private long _learnDeadline;
 
     public ConversionEngine(AppSettings settings, UserDictionary user)
     {
@@ -263,6 +266,7 @@ public sealed class ConversionEngine : IDisposable
         var last = Interlocked.Exchange(ref _lastConversion, null);
         if (last is null)
         {
+            CountUndoLearn();
             return false;
         }
 
@@ -272,11 +276,7 @@ public sealed class ConversionEngine : IDisposable
             return false;
         }
 
-        foreach (var word in last.Plan.TypedWords)
-        {
-            _user.AddNeverConvert(word);
-        }
-
+        BeginUndoLearn(last.Plan.TypedWords);
         _context.Record(last.Plan.Previous);
         if (!_dispatchQueue.IsAddingCompleted)
         {
@@ -285,6 +285,65 @@ public sealed class ConversionEngine : IDisposable
 
         return true;
     }
+
+    /// <summary>
+    /// Starts the never-convert candidate that an undo creates. The word is recorded only after
+    /// <see cref="AppSettings.NeverConvertBackspaceCount"/> Backspace presses point at the same word.
+    /// </summary>
+    private void BeginUndoLearn(string[] words)
+    {
+        if (!Settings.AddNeverConvertOnBackspace)
+        {
+            _learnWords = null;
+            return;
+        }
+
+        _learnWords = words;
+        _learnCount = 1;
+        _learnDeadline = Environment.TickCount64 + UndoWindowMs;
+        if (_learnCount >= RequiredLearnCount())
+        {
+            CommitUndoLearn();
+        }
+    }
+
+    /// <summary>Advances the never-convert candidate on each extra Backspace press after the undo press.</summary>
+    private void CountUndoLearn()
+    {
+        if (_learnWords is null)
+        {
+            return;
+        }
+
+        if (Environment.TickCount64 > _learnDeadline)
+        {
+            _learnWords = null;
+            return;
+        }
+
+        _learnCount++;
+        if (_learnCount >= RequiredLearnCount())
+        {
+            CommitUndoLearn();
+        }
+    }
+
+    private void CommitUndoLearn()
+    {
+        var words = _learnWords;
+        _learnWords = null;
+        if (words is null)
+        {
+            return;
+        }
+
+        foreach (var word in words)
+        {
+            _user.AddNeverConvert(word);
+        }
+    }
+
+    private int RequiredLearnCount() => Math.Max(1, Settings.NeverConvertBackspaceCount);
 
     private void ExecuteUndo(ConversionPlan plan)
     {
@@ -307,6 +366,7 @@ public sealed class ConversionEngine : IDisposable
 
     private void Accept(LastConversion last)
     {
+        _learnWords = null;
         foreach (var word in last.Plan.TypedWords)
         {
             _user.RecordAccepted(word);
@@ -331,6 +391,7 @@ public sealed class ConversionEngine : IDisposable
         _buffer.Clear();
         _pending = null;
         _skipWord = false;
+        _learnWords = null;
     }
 
     private bool IsDirectionAllowed(InputLanguage target) => Settings.Mode switch

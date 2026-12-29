@@ -7,6 +7,7 @@ public sealed class EditableListPanel : Panel
     private readonly Func<IReadOnlyList<string>> _load;
     private readonly Action<string> _add;
     private readonly Action<string> _remove;
+    private readonly Func<string, string>? _display;
     private readonly ListBox _list = new();
     private readonly ComboBox _input = new();
     private readonly Font _listFont = Theme.Create(10);
@@ -18,12 +19,14 @@ public sealed class EditableListPanel : Panel
         Func<IReadOnlyList<string>> load,
         Action<string> add,
         Action<string> remove,
-        IEnumerable<string>? suggestions = null)
+        IEnumerable<string>? suggestions = null,
+        Func<string, string>? display = null)
     {
         _scale = scale;
         _load = load;
         _add = add;
         _remove = remove;
+        _display = display;
 
         BackColor = Theme.Background;
         Size = new Size(S(width), S(170));
@@ -133,6 +136,11 @@ public sealed class EditableListPanel : Panel
         e.Graphics.FillRectangle(background, e.Bounds);
 
         var text = _list.Items[e.Index]?.ToString() ?? string.Empty;
+        if (_display is not null)
+        {
+            text = _display(text);
+        }
+
         var bounds = Rectangle.Inflate(e.Bounds, -S(8), 0);
         TextRenderer.DrawText(e.Graphics, text, _listFont, bounds, Theme.Text,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft | TextFormatFlags.EndEllipsis);

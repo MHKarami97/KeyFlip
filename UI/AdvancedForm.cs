@@ -20,6 +20,8 @@ public sealed class AdvancedForm : Form
     private ActionButton? _updateActionButton;
     private ActionButton? _intervalButton;
     private ContextMenuStrip? _intervalMenu;
+    private ActionButton? _backspaceCountButton;
+    private ContextMenuStrip? _backspaceCountMenu;
     private Action<UpdateStatus>? _updateHandler;
 
     public AdvancedForm(
@@ -44,17 +46,19 @@ public sealed class AdvancedForm : Form
         BackColor = Theme.Background;
         ForeColor = Theme.Text;
         Font = Theme.Create(10);
-        ClientSize = new Size(S(FormWidth), S(634));
+        ClientSize = new Size(S(FormWidth), S(706));
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
 
         AddToggle("برگرداندن تبدیل با Backspace", 16, _settings.UndoOnBackspace, v => _settings.UndoOnBackspace = v);
-        AddToggle("استفاده از زمینه کلمات قبلی", 52, _settings.UseContext, v => _settings.UseContext = v);
-        AddToggle("حالت دستی: همه کلمات به زبان مقابل تبدیل شوند", 88, _settings.ManualConvertAllWords, v => _settings.ManualConvertAllWords = v);
-        AddToggle("بررسی خودکار به‌روزرسانی از گیت‌هاب", 124, _settings.CheckForUpdates, v => _settings.CheckForUpdates = v);
-        AddAppsPanel(168);
-        AddWordsPanel(348);
-        AddKeyMapButton(530);
-        AddUpdateSection(580);
+        AddToggle("ثبت کلمه در لیست «هرگز تبدیل نشود» با Backspace", 52, _settings.AddNeverConvertOnBackspace, v => _settings.AddNeverConvertOnBackspace = v);
+        AddBackspaceCountRow(88);
+        AddToggle("استفاده از زمینه کلمات قبلی", 124, _settings.UseContext, v => _settings.UseContext = v);
+        AddToggle("حالت دستی: همه کلمات به زبان مقابل تبدیل شوند", 160, _settings.ManualConvertAllWords, v => _settings.ManualConvertAllWords = v);
+        AddToggle("بررسی خودکار به‌روزرسانی از گیت‌هاب", 196, _settings.CheckForUpdates, v => _settings.CheckForUpdates = v);
+        AddAppsPanel(240);
+        AddWordsPanel(420);
+        AddKeyMapButton(602);
+        AddUpdateSection(652);
 
         _updateHandler = ApplyUpdateStatus;
         _updates.StateChanged += _updateHandler;
@@ -91,6 +95,7 @@ public sealed class AdvancedForm : Form
             }
 
             _intervalMenu?.Dispose();
+            _backspaceCountMenu?.Dispose();
         }
 
         base.Dispose(disposing);
@@ -167,16 +172,91 @@ public sealed class AdvancedForm : Form
     private void AddWordsPanel(int top)
     {
         _wordsPanel = new EditableListPanel(
-            "کلماتی که هرگز تبدیل نشوند (همان‌طور که تایپ می‌شوند)",
+            "کلماتی که هرگز تبدیل نشوند (کلمه — معادل زبان مقابل)",
             FormWidth - Margin * 2,
             _scale,
             () => _user.GetNeverConvert(),
             word => _user.AddNeverConvert(word),
-            word => _user.RemoveNeverConvert(word))
+            word => _user.RemoveNeverConvert(word),
+            display: FormatWordWithEquivalent)
         {
             Location = new Point(S(Margin), S(top))
         };
         Controls.Add(_wordsPanel);
+    }
+
+    private void AddBackspaceCountRow(int top)
+    {
+        var contentWidth = FormWidth - Margin * 2;
+        Controls.Add(new Label
+        {
+            Text = "تعداد بار فشردن Backspace برای ثبت کلمه",
+            ForeColor = Theme.Text,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleRight,
+            Bounds = new Rectangle(S(Margin) + S(84), S(top), S(contentWidth - 84), S(30))
+        });
+
+        _backspaceCountButton = new ActionButton(FormatBackspaceCount(_settings.NeverConvertBackspaceCount), _scale, Theme.Accent)
+        {
+            BackColor = Theme.Background,
+            Bounds = new Rectangle(S(Margin), S(top) + S(2), S(72), S(26))
+        };
+        _backspaceCountButton.Click += (_, _) => ShowBackspaceCountMenu();
+        Controls.Add(_backspaceCountButton);
+    }
+
+    private void ShowBackspaceCountMenu()
+    {
+        _backspaceCountMenu ??= BuildBackspaceCountMenu();
+        if (_backspaceCountButton is not null)
+        {
+            _backspaceCountMenu.Show(_backspaceCountButton, new Point(0, _backspaceCountButton.Height));
+        }
+    }
+
+    private ContextMenuStrip BuildBackspaceCountMenu()
+    {
+        var menu = new ContextMenuStrip
+        {
+            Renderer = new DarkMenuRenderer(),
+            ShowImageMargin = false,
+            BackColor = Theme.Background,
+            ForeColor = Theme.Text,
+            Font = Theme.Create(9.5f),
+            RightToLeft = RightToLeft.Yes,
+            Padding = new Padding(4)
+        };
+
+        for (var count = 1; count <= 5; count++)
+        {
+            var captured = count;
+            var item = new ToolStripMenuItem(FormatBackspaceCount(captured)) { Padding = new Padding(8, 5, 8, 5) };
+            item.Click += (_, _) =>
+            {
+                _settings.NeverConvertBackspaceCount = captured;
+                _backspaceCountButton?.SetAppearance(FormatBackspaceCount(captured), Theme.Accent);
+                _onChanged();
+            };
+            menu.Items.Add(item);
+        }
+
+        menu.HandleCreated += (_, _) => Dwm.Apply(menu.Handle);
+        return menu;
+    }
+
+    private static string FormatBackspaceCount(int count) => $"{count} بار";
+
+    /// <summary>Shows a never-convert word together with its equivalent on the opposite keyboard layout.</summary>
+    private static string FormatWordWithEquivalent(string word)
+    {
+        var equivalent = TextConverter.Convert(word, out _);
+        if (string.IsNullOrEmpty(equivalent) || string.Equals(equivalent, word, StringComparison.Ordinal))
+        {
+            return word;
+        }
+
+        return $"\u2068{word}\u2069 — \u2068{equivalent}\u2069";
     }
 
     private void AddKeyMapButton(int top)
