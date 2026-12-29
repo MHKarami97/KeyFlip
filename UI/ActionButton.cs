@@ -79,7 +79,14 @@ public sealed class ActionButton : Control
 
         if (!_powerIcon)
         {
-            g.DrawString(Text, _font, textBrush, (Width - textSize.Width) / 2f, (Height - textSize.Height) / 2f);
+            // Right-to-left paragraph direction so mixed text such as "2 بار" keeps its digits on the correct side.
+            using var format = new StringFormat(StringFormat.GenericDefault)
+            {
+                FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap,
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center
+            };
+            g.DrawString(Text, _font, textBrush, new RectangleF(0, 0, Width, Height), format);
             return;
         }
 
