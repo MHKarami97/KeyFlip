@@ -5,8 +5,11 @@ namespace KeyFlip.UI;
 
 public sealed class AdvancedForm : Form
 {
-    private const int FormWidth = 420;
+    private const int FormWidth = 700;
     private new const int Margin = 16;
+    private const int PanelGap = 8;
+
+    private static int WordPanelWidth => (FormWidth - Margin * 2 - PanelGap) / 2;
 
     private readonly AppSettings _settings;
     private readonly UserDictionary _user;
@@ -15,7 +18,8 @@ public sealed class AdvancedForm : Form
     private readonly Action _openKeyMapEditor;
     private readonly float _scale;
     private EditableListPanel? _appsPanel;
-    private EditableListPanel? _wordsPanel;
+    private EditableListPanel? _persianWordsPanel;
+    private EditableListPanel? _englishWordsPanel;
     private Label? _updateStatusLabel;
     private ActionButton? _updateActionButton;
     private ActionButton? _intervalButton;
@@ -56,7 +60,8 @@ public sealed class AdvancedForm : Form
         AddToggle("حالت دستی: همه کلمات به زبان مقابل تبدیل شوند", 160, _settings.ManualConvertAllWords, v => _settings.ManualConvertAllWords = v);
         AddToggle("بررسی خودکار به‌روزرسانی از گیت‌هاب", 196, _settings.CheckForUpdates, v => _settings.CheckForUpdates = v);
         AddAppsPanel(240);
-        AddWordsPanel(420);
+        AddPersianWordsPanel(420);
+        AddEnglishWordsPanel(420);
         AddKeyMapButton(602);
         AddUpdateSection(652);
 
@@ -77,7 +82,8 @@ public sealed class AdvancedForm : Form
         {
             _appsPanel?.SetSuggestions(GetRunningProcessNames());
             _appsPanel?.Reload();
-            _wordsPanel?.Reload();
+            _persianWordsPanel?.Reload();
+            _englishWordsPanel?.Reload();
             ApplyUpdateStatus(_updates.Status);
         }
 
@@ -169,20 +175,36 @@ public sealed class AdvancedForm : Form
         Controls.Add(_appsPanel);
     }
 
-    private void AddWordsPanel(int top)
+    private void AddPersianWordsPanel(int top)
     {
-        _wordsPanel = new EditableListPanel(
-            "کلماتی که هرگز تبدیل نشوند (کلمه — معادل زبان مقابل)",
-            FormWidth - Margin * 2,
+        _persianWordsPanel = new EditableListPanel(
+            "هرگز تبدیل نشود - فارسی (معادل: انگلیسی)",
+            WordPanelWidth,
             _scale,
-            () => _user.GetNeverConvert(),
+            () => _user.GetNeverConvert().Where(IsPersianWord).ToList(),
             word => _user.AddNeverConvert(word),
             word => _user.RemoveNeverConvert(word),
             display: FormatWordWithEquivalent)
         {
             Location = new Point(S(Margin), S(top))
         };
-        Controls.Add(_wordsPanel);
+        Controls.Add(_persianWordsPanel);
+    }
+
+    private void AddEnglishWordsPanel(int top)
+    {
+        _englishWordsPanel = new EditableListPanel(
+            "هرگز تبدیل نشود - انگلیسی (معادل: فارسی)",
+            WordPanelWidth,
+            _scale,
+            () => _user.GetNeverConvert().Where(word => !IsPersianWord(word)).ToList(),
+            word => _user.AddNeverConvert(word),
+            word => _user.RemoveNeverConvert(word),
+            display: FormatWordWithEquivalent)
+        {
+            Location = new Point(S(Margin + WordPanelWidth + PanelGap), S(top))
+        };
+        Controls.Add(_englishWordsPanel);
     }
 
     private void AddBackspaceCountRow(int top)
@@ -256,7 +278,21 @@ public sealed class AdvancedForm : Form
             return word;
         }
 
-        return $"\u2068{word}\u2069 — \u2068{equivalent}\u2069";
+        return $"{word} ({equivalent})";
+    }
+
+    /// <summary>True when the word contains at least one Persian/Arabic letter, used to split the two lists.</summary>
+    private static bool IsPersianWord(string word)
+    {
+        foreach (var c in word)
+        {
+            if (c is >= '\u0600' and <= '\u06FF')
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void AddKeyMapButton(int top)
